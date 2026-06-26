@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hypertension Daily Tracker</title>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+body {
+    font-family: Arial, sans-serif;
+    background: #f3f6fb;
+    margin: 0;
+    padding: 20px;
+}
+
+.container {
+    max-width: 900px;
+    margin: auto;
+}
+
+.card {
+    background: white;
+    padding: 20px;
+    border-radius: 16px;
+    margin-bottom: 20px;
+    box-shadow: 0 2px 10px rgba(0,0,0,.1);
+}
+
+h1,h2,h3 {
+    color: #1565c0;
+}
+
+input, select, textarea {
+    width: 100%;
+    padding: 10px;
+    margin-top: 5px;
+    margin-bottom: 15px;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    box-sizing: border-box;
+}
+
+button {
+    width: 100%;
+    padding: 14px;
+    background: #1565c0;
+    color: white;
+    border: none;
+    border-radius: 10px;
+    font-size: 16px;
+    cursor: pointer;
+}
+
+button:hover {
+    background: #0d47a1;
+}
+
+.result {
+    margin-top: 15px;
+    padding: 15px;
+    border-radius: 10px;
+    font-weight: bold;
+}
+
+.normal {
+    background: #d4edda;
+    color: #155724;
+}
+
+.elevated {
+    background: #fff3cd;
+    color: #856404;
+}
+
+.stage1 {
+    background: #ffe0b2;
+    color: #e65100;
+}
+
+.stage2 {
+    background: #ffcdd2;
+    color: #b71c1c;
+}
+
+.crisis {
+    background: #e1bee7;
+    color: #4a148c;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+th, td {
+    padding: 10px;
+    border-bottom: 1px solid #ddd;
+    text-align: center;
+}
+
+.summary-box{
+    line-height:1.8;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>🩺 Hypertension Daily Tracker</h1>
+
+<div class="card">
+
+<h3>บันทึกความดันประจำวัน</h3>
+
+<label>วันที่</label>
+<input type="date" id="date">
+
+<label>เวลา</label>
+<input type="time" id="time">
+
+<label>Systolic (SBP)</label>
+<input type="number" id="sbp">
+
+<label>Diastolic (DBP)</label>
+<input type="number" id="dbp">
+
+<label>Pulse Rate</label>
+<input type="number" id="pulse">
+
+<label>รับประทานยาแล้วหรือไม่</label>
+<select id="med">
+    <option value="รับประทานแล้ว">รับประทานแล้ว</option>
+    <option value="ลืมรับประทาน">ลืมรับประทาน</option>
+</select>
+
+<label>อาการเพิ่มเติม</label>
+<textarea id="symptom"></textarea>
+
+<button onclick="saveData()">
+บันทึกข้อมูล
+</button>
+
+<div id="result"></div>
+
+</div>
+
+
+<div class="card">
+
+<h3>📈 กราฟ 7 วันล่าสุด</h3>
+
+<canvas id="weeklyChart"></canvas>
+
+</div>
+
+
+<div class="card">
+
+<h3>📊 สรุปรายเดือน</h3>
+
+<div id="monthlySummary" class="summary-box"></div>
+
+</div>
+
+
+<div class="card">
+
+<h3>📅 กราฟรายเดือน</h3>
+
+<canvas id="monthlyChart"></canvas>
+
+</div>
+
+
+<div class="card">
+
+<h3>📋 ประวัติย้อนหลัง</h3>
+
+<table>
+
+<thead>
+<tr>
+<th>วันที่</th>
+<th>เวลา</th>
+<th>BP</th>
+<th>Pulse</th>
+<th>ยา</th>
+</tr>
+</thead>
+
+<tbody id="history"></tbody>
+
+</table>
+
+</div>
+
+</div>
+
+
+<script>
+
+document.getElementById("date").value =
+new Date().toISOString().split("T")[0];
+
+document.getElementById("time").value =
+new Date().toTimeString().slice(0,5);
+
+
+function evaluateBP(sbp, dbp){
+
+    sbp = Number(sbp);
+    dbp = Number(dbp);
+
+    if(sbp >= 180 || dbp >= 120){
+        return {
+            text:"🔴 Hypertensive Crisis (พบแพทย์ทันที)",
+            className:"crisis"
+        }
+    }
+
+    if(sbp >= 140 || dbp >= 90){
+        return {
+            text:"🔴 HT Stage 2",
+            className:"stage2"
+        }
+    }
+
+    if(sbp >= 130 || dbp >= 80){
+        return {
+            text:"🟠 HT Stage 1",
+            className:"stage1"
+        }
+    }
+
+    if(sbp >= 120 && dbp < 80){
+        return {
+            text:"🟡 Elevated BP",
+            className:"elevated"
+        }
+    }
+
+    return {
+        text:"🟢 Normal",
+        className:"normal"
+    }
+
+}
+
+
+function saveData(){
+
+    if(!sbp.value || !dbp.value || !pulse.value){
+
+        alert("กรุณากรอกข้อมูลให้ครบ");
+
+        return;
+
+    }
+
+    let data = {
+
+        date: date.value,
+        time: time.value,
+        sbp: Number(sbp.value),
+        dbp: Number(dbp.value),
+        pulse: Number(pulse.value),
+        med: med.value,
+        symptom: symptom.value
+
+    };
+
+    let records =
+    JSON.parse(localStorage.getItem("bpRecords")) || [];
+
+    records.unshift(data);
+
+    localStorage.setItem(
+        "bpRecords",
+        JSON.stringify(records)
+    );
+
+    showResult(data.sbp,data.dbp);
+
+    loadHistory();
+
+    drawWeeklyChart();
+
+    loadMonthlySummary();
+
+    drawMonthlyChart();
+
+    alert("บันทึกสำเร็จ");
+
+}
+
+
+function showResult(sbp,dbp){
+
+    let result =
+    evaluateBP(sbp,dbp);
+
+    let div =
+    document.getElementById("result");
+
+    div.className =
+    "result " + result.className;
+
+    div.innerHTML = `
+    BP: ${sbp}/${dbp} mmHg <br><br>
+    ${result.text}
+    `;
+
+}
+
+
+function loadHistory(){
+
+    let records =
+    JSON.parse(localStorage.getItem("bpRecords")) || [];
+
+    let html = "";
+
+    records.slice(0,20).forEach(r=>{
+
+        html += `
+        <tr>
+        <td>${r.date}</td>
+        <td>${r.time}</td>
+        <td>${r.sbp}/${r.dbp}</td>
+        <td>${r.pulse}</td>
+        <td>${r.med}</td>
+        </tr>
+        `;
+
+    });
+
+    history.innerHTML = html;
+
+}
+
+
+let weeklyChart;
+
+function drawWeeklyChart(){
+
+    let records =
+    JSON.parse(localStorage.getItem("bpRecords")) || [];
+
+    records =
+    records.slice(0,7).reverse();
+
+    let labels =
+    records.map(x=>x.date);
+
+    let sbpData =
+    records.map(x=>x.sbp);
+
+    let dbpData =
+    records.map(x=>x.dbp);
+
+    if(weeklyChart){
+
+        weeklyChart.destroy();
+
+    }
+
+    weeklyChart =
+    new Chart(
+        document.getElementById("weeklyChart"),
+        {
+
+            type:"line",
+
+            data:{
+
+                labels:labels,
+
+                datasets:[
+
+                    {
+
+                        label:"SBP",
+
+                        data:sbpData,
+
+                        borderWidth:3
+
+                    },
+
+                    {
+
+                        label:"DBP",
+
+                        data:dbpData,
+
+                        borderWidth:3
+
+                    }
+
+                ]
+
+            }
+
+        }
+
+    );
+
+}
+
+
+function loadMonthlySummary(){
+
+    let records =
+    JSON.parse(localStorage.getItem("bpRecords")) || [];
+
+    let now =
+    new Date();
+
+    let month =
+    now.getMonth();
+
+    let year =
+    now.getFullYear();
+
+    let monthRecords =
+    records.filter(r=>{
+
+        let d =
+        new Date(r.date);
+
+        return d.getMonth()==month &&
+               d.getFullYear()==year;
+
+    });
+
+    if(monthRecords.length===0){
+
+        monthlySummary.innerHTML =
+        "ยังไม่มีข้อมูลเดือนนี้";
+
+        return;
+
+    }
+
+    let avgSBP =
+    (
+        monthRecords.reduce(
+            (a,b)=>a+b.sbp,0
+        ) / monthRecords.length
+    ).toFixed(1);
+
+    let avgDBP =
+    (
+        monthRecords.reduce(
+            (a,b)=>a+b.dbp,0
+        ) / monthRecords.length
+    ).toFixed(1);
+
+    let avgPulse =
+    (
+        monthRecords.reduce(
+            (a,b)=>a+b.pulse,0
+        ) / monthRecords.length
+    ).toFixed(1);
+
+    let missedMed =
+    monthRecords.filter(
+        x=>x.med==="ลืมรับประทาน"
+    ).length;
+
+    let status =
+    evaluateBP(avgSBP,avgDBP);
+
+    monthlySummary.innerHTML = `
+
+    <b>จำนวนวันที่บันทึก:</b>
+    ${monthRecords.length} วัน<br>
+
+    <b>SBP เฉลี่ย:</b>
+    ${avgSBP} mmHg<br>
+
+    <b>DBP เฉลี่ย:</b>
+    ${avgDBP} mmHg<br>
+
+    <b>Pulse เฉลี่ย:</b>
+    ${avgPulse} bpm<br>
+
+    <b>ลืมรับประทานยา:</b>
+    ${missedMed} วัน<br><br>
+
+    <div class="result ${status.className}">
+    ${status.text}
+    </div>
+
+    `;
+
+}
+
+
+let monthlyChart;
+
+function drawMonthlyChart(){
+
+    let records =
+    JSON.parse(localStorage.getItem("bpRecords")) || [];
+
+    let now =
+    new Date();
+
+    let month =
+    now.getMonth();
+
+    let year =
+    now.getFullYear();
+
+    records =
+    records.filter(r=>{
+
+        let d =
+        new Date(r.date);
+
+        return d.getMonth()==month &&
+               d.getFullYear()==year;
+
+    });
+
+    records.reverse();
+
+    let labels =
+    records.map(x=>x.date.slice(8));
+
+    let sbpData =
+    records.map(x=>x.sbp);
+
+    let dbpData =
+    records.map(x=>x.dbp);
+
+    if(monthlyChart){
+
+        monthlyChart.destroy();
+
+    }
+
+    monthlyChart =
+    new Chart(
+        document.getElementById("monthlyChart"),
+        {
+
+            type:"line",
+
+            data:{
+
+                labels:labels,
+
+                datasets:[
+
+                    {
+
+                        label:"SBP",
+
+                        data:sbpData,
+
+                        borderWidth:3
+
+                    },
+
+                    {
+
+                        label:"DBP",
+
+                        data:dbpData,
+
+                        borderWidth:3
+
+                    }
+
+                ]
+
+            },
+
+            options:{
+
+                responsive:true,
+
+                plugins:{
+
+                    title:{
+
+                        display:true,
+
+                        text:"แนวโน้มความดันรายเดือน"
+
+                    }
+
+                }
+
+            }
+
+        }
+
+    );
+
+}
+
+
+loadHistory();
+
+drawWeeklyChart();
+
+loadMonthlySummary();
+
+drawMonthlyChart();
+
+</script>
+
+</body>
+</html>
